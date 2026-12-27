@@ -309,6 +309,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       background: rgba(6, 11, 24, 0.85);
       border: 1px solid rgba(148, 163, 184, 0.12);
       border-radius: 11px;
@@ -319,9 +320,39 @@
       border-color: rgba(34, 211, 238, 0.6);
       background: rgba(34, 211, 238, 0.1);
     }
-    .lb-rank { color: var(--gold); font-weight: 900; min-width: 28px; }
+    .lb-rank { color: var(--gold); font-weight: 900; min-width: 52px; display: inline-flex; align-items: center; gap: 4px; }
     .lb-name { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lb-score { color: var(--neon); font-weight: 900; }
+    .footer {
+      margin-top: 6px;
+      padding: 14px 4px 4px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .footer-links {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-link {
+      background: transparent;
+      border: 0;
+      color: var(--neon);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -346,6 +377,46 @@
       flex-direction: column;
       gap: 10px;
       text-align: center;
+    }
+    .modal-box.legal {
+      width: min(100%, 440px);
+      max-height: 82vh;
+      text-align: left;
+    }
+    .legal-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .legal-tab {
+      background: #050914;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 8px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .legal-tab.active {
+      border-color: var(--neon);
+      color: var(--neon);
+      background: rgba(34, 211, 238, 0.12);
+    }
+    .legal-body {
+      overflow-y: auto;
+      padding-right: 4px;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .legal-body h4 {
+      margin: 4px 0 0;
+      color: var(--text);
+      font-size: 13.5px;
     }
     .modal-box h3 { margin: 0; color: var(--neon); font-size: 19px; }
     .modal-box p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
@@ -452,18 +523,37 @@
       <ul class="lb-list" id="lbList"></ul>
     </section>
 
+    <footer class="footer" id="siteFooter">
+      <div class="footer-links">
+        <button class="footer-link" id="openTermsBtn" type="button">Terms</button>
+        <button class="footer-link" id="openPrivacyBtn" type="button">Privacy &amp; Policy</button>
+      </div>
+      <div id="copyrightText"></div>
+    </footer>
+
     <div class="ad-banner" id="bottomAdBanner"></div>
   </div>
 
   <div class="modal-backdrop" id="nameModal">
     <div class="modal-box" id="nameModalBox">
       <h3>Join the Leaderboard (Optional)</h3>
-      <p>Enter a nickname to appear on the live Top 10 leaderboard, or skip to continue as a guest.</p>
+      <p>Enter a nickname to appear on the live Top 10 leaderboard, or skip to continue with your #XXXX tag.</p>
       <input class="modal-input" id="modalNameInput" type="text" maxlength="16" placeholder="e.g. CNX_Pro" />
       <div class="modal-actions">
         <button class="btn btn-neon" id="modalSaveBtn" type="button">Save Name</button>
         <button class="btn btn-ghost" id="modalSkipBtn" type="button">Skip</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="legalModal">
+    <div class="modal-box legal" id="legalModalBox">
+      <div class="legal-tabs">
+        <button class="legal-tab active" id="tabTerms" type="button">Terms</button>
+        <button class="legal-tab" id="tabPrivacy" type="button">Privacy &amp; Policy</button>
+      </div>
+      <div class="legal-body" id="legalContent"></div>
+      <button class="btn btn-neon" id="closeLegalBtn" type="button">Close</button>
     </div>
   </div>
 
@@ -476,6 +566,7 @@
         databaseURL: 'https://playcnx-c142a-default-rtdb.europe-west1.firebasedatabase.app'
       };
 
+      const LAUNCH_YEAR = 2026;
       const MAX_PLAYS_PACK = 3;
       const PLAY_COOLDOWN_MS = 15 * 60 * 1000;
       const AD_COOLDOWN_MS = 30 * 60 * 1000;
@@ -512,6 +603,7 @@
       const adCooldownVal = document.getElementById('adCooldownVal');
       const lbList = document.getElementById('lbList');
       const toastEl = document.getElementById('toast');
+      const copyrightText = document.getElementById('copyrightText');
 
       const nameModal = document.getElementById('nameModal');
       const nameModalBox = document.getElementById('nameModalBox');
@@ -519,8 +611,72 @@
       const modalSaveBtn = document.getElementById('modalSaveBtn');
       const modalSkipBtn = document.getElementById('modalSkipBtn');
 
+      const legalModal = document.getElementById('legalModal');
+      const legalModalBox = document.getElementById('legalModalBox');
+      const tabTerms = document.getElementById('tabTerms');
+      const tabPrivacy = document.getElementById('tabPrivacy');
+      const legalContent = document.getElementById('legalContent');
+      const openTermsBtn = document.getElementById('openTermsBtn');
+      const openPrivacyBtn = document.getElementById('openPrivacyBtn');
+      const closeLegalBtn = document.getElementById('closeLegalBtn');
+
       let modalOpenedAt = 0;
       let modalTimer = null;
+
+      function initFooterYear() {
+        const currentYear = new Date().getFullYear();
+        const yearLabel = currentYear > LAUNCH_YEAR ? `${LAUNCH_YEAR}-${currentYear}` : String(currentYear);
+        copyrightText.textContent = `© ${yearLabel} playcnx.xyz • CNX`;
+      }
+
+      const TERMS_HTML = `
+        <h4>1. Acceptance of Terms</h4>
+        <p>By accessing or playing CNX on playcnx.xyz, you agree to play fairly and follow these terms.</p>
+        <h4>2. Gameplay &amp; Cooldowns</h4>
+        <p>Play packs, cooldown timers, and optional rewarded ads are subject to rate limits and fair-use rules.</p>
+        <h4>3. Leaderboard Conduct</h4>
+        <p>Nicknames must be up to 16 characters and free of abusive or impersonating content. Scores outside valid limits may be ignored.</p>
+        <h4>4. Availability</h4>
+        <p>Services and live leaderboards are provided as-is and may be updated or interrupted without prior notice.</p>
+      `;
+
+      const PRIVACY_HTML = `
+        <h4>1. Anonymous Authentication</h4>
+        <p>CNX uses Firebase Anonymous Authentication to assign a session identifier so your leaderboard entry can be stored.</p>
+        <h4>2. Stored Data</h4>
+        <p>Only your chosen nickname (or fallback #XXXX ID), best score, and update timestamp are published to the leaderboard.</p>
+        <h4>3. Local Storage</h4>
+        <p>Play counts, cooldown timers, audio/session preferences, and local fallback scores are stored in your browser localStorage.</p>
+        <h4>4. Ads &amp; External Services</h4>
+        <p>Third-party hosting, DNS, and advertising providers may process standard technical request metadata under their own policies.</p>
+      `;
+
+      function openLegalModal(docType) {
+        const isPrivacy = docType === 'privacy';
+        tabTerms.classList.toggle('active', !isPrivacy);
+        tabPrivacy.classList.toggle('active', isPrivacy);
+        legalContent.innerHTML = isPrivacy ? PRIVACY_HTML : TERMS_HTML;
+        legalContent.scrollTop = 0;
+        stage.classList.add('locked');
+        legalModal.classList.add('open');
+      }
+
+      function closeLegalModal() {
+        legalModal.classList.remove('open');
+        if (!nameModal.classList.contains('open')) {
+          stage.classList.remove('locked');
+        }
+      }
+
+      openTermsBtn.addEventListener('click', () => openLegalModal('terms'));
+      openPrivacyBtn.addEventListener('click', () => openLegalModal('privacy'));
+      tabTerms.addEventListener('click', () => openLegalModal('terms'));
+      tabPrivacy.addEventListener('click', () => openLegalModal('privacy'));
+      closeLegalBtn.addEventListener('click', closeLegalModal);
+      legalModalBox.addEventListener('pointerdown', (e) => e.stopPropagation());
+      legalModal.addEventListener('pointerdown', (e) => {
+        if (e.target === legalModal) closeLegalModal();
+      });
 
       function syncAdBanners() {
         ['topAdBanner', 'bottomAdBanner'].forEach((id) => {
@@ -571,7 +727,28 @@
         playerId = 'p_' + Math.random().toString(36).slice(2, 10);
         localStorage.setItem(KEYS.playerId, playerId);
       }
-      let playerName = localStorage.getItem(KEYS.playerName) || 'CNX Player';
+      let playerName = localStorage.getItem(KEYS.playerName) || '';
+
+      function formatFallbackIdTag(id) {
+        const clean = String(id || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        const suffix = (clean.slice(-4) || '0000').padStart(4, '0');
+        return `#${suffix}`;
+      }
+
+      function resolveDisplayName(rawName, id) {
+        const trimmed = String(rawName || '').trim();
+        if (!trimmed || trimmed.toLowerCase() === 'cnx player') {
+          return formatFallbackIdTag(id);
+        }
+        return trimmed.slice(0, 16);
+      }
+
+      function getMedalIcon(rankIndex) {
+        if (rankIndex === 0) return '🥇';
+        if (rankIndex === 1) return '🥈';
+        if (rankIndex === 2) return '🥉';
+        return '';
+      }
 
       const hasFirebaseLiveConfig = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL);
       let fbSession = { uid: null, idToken: null, refreshToken: null, expiresAt: 0 };
@@ -733,7 +910,7 @@
         const source = hasFirebaseLiveConfig ? liveScoresMap : getLocalLeaderboard();
         const rows = Object.entries(source).map(([id, v]) => ({
           id,
-          name: (v && v.name) || 'CNX Player',
+          name: resolveDisplayName(v && v.name, id),
           score: Number(v && v.score) || 0
         }));
         rows.sort((a, b) => b.score - a.score);
@@ -747,8 +924,9 @@
         top10.forEach((row, i) => {
           const li = document.createElement('li');
           li.className = 'lb-item' + (row.id === playerId ? ' me' : '');
+          const medal = getMedalIcon(i);
           li.innerHTML = `
-            <span class="lb-rank">#${i + 1}</span>
+            <span class="lb-rank">${medal ? `<span>${medal}</span>` : ''}<span>#${i + 1}</span></span>
             <span class="lb-name">${escapeHtml(row.name)}</span>
             <span class="lb-score">${row.score} CNX</span>
           `;
@@ -787,7 +965,7 @@
         const safeScore = Math.max(0, Math.min(MAX_LEADERBOARD_SCORE, Math.floor(Number(score) || 0)));
         if (safeScore <= 0) return;
 
-        const cleanName = String(playerName || 'CNX Player').trim().slice(0, 16) || 'CNX Player';
+        const cleanName = resolveDisplayName(playerName, playerId);
         const local = getLocalLeaderboard();
         const prevLocal = Number(local[playerId]?.score || 0);
         const bestLocal = Math.max(prevLocal, safeScore);
@@ -811,9 +989,10 @@
           const current = currentRes.ok ? await currentRes.json() : null;
           const remoteBest = Number(current?.score || 0);
           const finalScore = Math.max(bestLocal, remoteBest);
+          const finalName = resolveDisplayName(playerName, uid);
 
           const payload = {
-            name: cleanName,
+            name: finalName,
             score: finalScore,
             updatedAt: Date.now()
           };
@@ -850,7 +1029,7 @@
       function openNameModalIfFirstLoss() {
         if (localStorage.getItem(KEYS.firstLossPrompted) === '1') return;
         localStorage.setItem(KEYS.firstLossPrompted, '1');
-        modalNameInput.value = playerName === 'CNX Player' ? '' : playerName;
+        modalNameInput.value = playerName;
         stage.classList.add('locked');
         nameModal.classList.add('open');
         modalOpenedAt = Date.now();
@@ -862,7 +1041,9 @@
       function closeNameModal() {
         clearTimeout(modalTimer);
         nameModal.classList.remove('open');
-        stage.classList.remove('locked');
+        if (!legalModal.classList.contains('open')) {
+          stage.classList.remove('locked');
+        }
       }
 
       nameModalBox.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -875,17 +1056,21 @@
       modalSaveBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const clean = modalNameInput.value.trim().slice(0, 16);
+        playerName = clean;
         if (clean) {
-          playerName = clean;
           localStorage.setItem(KEYS.playerName, playerName);
-          publishScoreLive(Math.max(game.lastScore, Number(getLocalLeaderboard()[playerId]?.score || 0)));
           showToast('Name saved to leaderboard');
+        } else {
+          localStorage.removeItem(KEYS.playerName);
+          showToast(`Using ${formatFallbackIdTag(playerId)}`);
         }
+        publishScoreLive(Math.max(game.lastScore, Number(getLocalLeaderboard()[playerId]?.score || 0)));
         closeNameModal();
       });
 
       modalSkipBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        publishScoreLive(Math.max(game.lastScore, Number(getLocalLeaderboard()[playerId]?.score || 0)));
         closeNameModal();
       });
 
@@ -914,7 +1099,7 @@
       }
 
       function startGame() {
-        if (nameModal.classList.contains('open')) return;
+        if (nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
         const playsLeft = getPlaysLeft();
         if (playsLeft <= 0) {
           syncCooldownsUI();
@@ -990,7 +1175,7 @@
       }
 
       function handleDirectHit() {
-        if (!game.running || nameModal.classList.contains('open')) return;
+        if (!game.running || nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
         const a = normalizeAngle(game.angle);
         const start = normalizeAngle(game.targetStart);
         const end = start + game.targetSize;
@@ -1041,13 +1226,13 @@
       }
 
       stage.addEventListener('pointerdown', (e) => {
-        if (!game.running || nameModal.classList.contains('open')) return;
+        if (!game.running || nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
         e.preventDefault();
         handleDirectHit();
       });
 
       window.addEventListener('keydown', (e) => {
-        if (nameModal.classList.contains('open')) return;
+        if (nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
         if (e.code === 'Space' && game.running) {
           e.preventDefault();
           handleDirectHit();
@@ -1160,6 +1345,7 @@
       }
 
       try {
+        initFooterYear();
         syncAdBanners();
         observeAdBanners();
         renderTop10();
