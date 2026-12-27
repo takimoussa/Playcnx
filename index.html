@@ -229,6 +229,7 @@
       text-align: center;
       padding: 20px;
       gap: 10px;
+      z-index: 5;
     }
     .overlay.hidden { display: none; }
     .overlay h2 {
@@ -490,7 +491,6 @@
     (() => {
       // =========================================================
       // Firebase Config (Anonymous Auth + Realtime Database)
-      // Leave apiKey/databaseURL empty to run in local fallback mode
       // =========================================================
       const FIREBASE_CONFIG = {
         apiKey: 'AIzaSyAx1lAeAft800-9kRZhMhSzyEJ3lcgKE3M',
@@ -499,8 +499,8 @@
 
       // Cooldown & Rules Constants
       const MAX_PLAYS_PACK = 3;
-      const PLAY_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
-      const AD_COOLDOWN_MS = 30 * 60 * 1000;   // 30 minutes
+      const PLAY_COOLDOWN_MS = 15 * 60 * 1000;
+      const AD_COOLDOWN_MS = 30 * 60 * 1000;
       const MAX_CONSECUTIVE_MISSES = 3;
       const MAX_LEADERBOARD_SCORE = 1000000;
 
@@ -541,7 +541,6 @@
       const modalSaveBtn = document.getElementById('modalSaveBtn');
       const modalSkipBtn = document.getElementById('modalSkipBtn');
 
-      // Auto-hide empty ad banner slots; show once real ad nodes are injected
       function syncAdBanners() {
         ['topAdBanner', 'bottomAdBanner'].forEach((id) => {
           const el = document.getElementById(id);
@@ -553,11 +552,13 @@
       }
 
       function observeAdBanners() {
-        const observer = new MutationObserver(syncAdBanners);
-        ['topAdBanner', 'bottomAdBanner'].forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) observer.observe(el, { childList: true, subtree: true, characterData: true });
-        });
+        try {
+          const observer = new MutationObserver(syncAdBanners);
+          ['topAdBanner', 'bottomAdBanner'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) observer.observe(el, { childList: true, subtree: true, characterData: true });
+          });
+        } catch (e) {}
       }
 
       function showToast(msg) {
@@ -567,7 +568,6 @@
         showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2300);
       }
 
-      // Lightweight Web Audio SFX
       let audioCtx = null;
       function beep(freq, dur = 0.08, type = 'sine', vol = 0.08) {
         try {
@@ -585,7 +585,6 @@
         } catch (e) {}
       }
 
-      // Player ID & Name
       let playerId = localStorage.getItem(KEYS.playerId);
       if (!playerId) {
         playerId = 'p_' + Math.random().toString(36).slice(2, 10);
@@ -593,7 +592,6 @@
       }
       let playerName = localStorage.getItem(KEYS.playerName) || 'CNX Player';
 
-      // Firebase Anonymous Auth + REST Helpers
       const hasFirebaseLiveConfig = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL);
       let fbSession = { uid: null, idToken: null, refreshToken: null, expiresAt: 0 };
 
@@ -667,7 +665,6 @@
         return fbSession;
       }
 
-      // Plays & Cooldowns Management
       function getPlaysLeft() {
         const raw = localStorage.getItem(KEYS.playsLeft);
         if (raw === null) {
@@ -726,7 +723,6 @@
         }
       }
 
-      // Rewarded Ad Hook (replace with your ad network SDK)
       function triggerRewardedAd(onReward) {
         if (Date.now() < getAdUnlockAt()) {
           showToast('Reward ad is available once every 30 min');
@@ -740,7 +736,6 @@
         }, 700);
       }
 
-      // Live Leaderboard (Firebase Realtime Database + Anonymous Auth + local fallback)
       let liveScoresMap = {};
 
       function getLocalLeaderboard() {
@@ -851,7 +846,6 @@
         }[c]));
       }
 
-      // Optional Name Modal after First Complete Loss
       function openNameModalIfFirstLoss() {
         if (localStorage.getItem(KEYS.firstLossPrompted) === '1') return;
         localStorage.setItem(KEYS.firstLossPrompted, '1');
@@ -870,7 +864,6 @@
       });
       modalSkipBtn.addEventListener('click', () => nameModal.classList.remove('open'));
 
-      // Game State & Progressive Difficulty
       const game = {
         running: false,
         angle: -Math.PI / 2,
@@ -1020,7 +1013,6 @@
         }
       }
 
-      // Direct Tap / Click on Stage
       stage.addEventListener('pointerdown', (e) => {
         if (!game.running) return;
         e.preventDefault();
@@ -1033,7 +1025,11 @@
         }
       });
 
-      startBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+      startBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startGame();
+      });
 
       doubleAdBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1068,7 +1064,6 @@
         } catch (err) {}
       });
 
-      // Render Loop
       let last = performance.now();
       function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
@@ -1087,14 +1082,12 @@
         }
         if (game.flash > 0) game.flash = Math.max(0, game.flash - dt);
 
-        // Ring track
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
         ctx.lineWidth = 24;
         ctx.stroke();
 
-        // Target zone
         ctx.beginPath();
         ctx.arc(cx, cy, r, game.targetStart, game.targetStart + game.targetSize);
         ctx.strokeStyle = game.flash > 0 ? game.flashColor : '#22d3ee';
@@ -1102,7 +1095,6 @@
         ctx.lineCap = 'round';
         ctx.stroke();
 
-        // Moving dot
         const px = cx + Math.cos(game.angle) * r;
         const py = cy + Math.sin(game.angle) * r;
         ctx.beginPath();
@@ -1113,7 +1105,6 @@
         ctx.strokeStyle = '#38bdf8';
         ctx.stroke();
 
-        // Center text
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f8fafc';
         ctx.font = '900 42px system-ui, sans-serif';
@@ -1122,7 +1113,6 @@
         ctx.font = '700 13px system-ui, sans-serif';
         ctx.fillText(`LV.${game.level} • TAP TO HIT`, cx, cy + 32);
 
-        // Particles
         for (let i = game.particles.length - 1; i >= 0; i--) {
           const p = game.particles[i];
           p.x += p.vx * dt;
@@ -1140,22 +1130,23 @@
         requestAnimationFrame(loop);
       }
 
-      // Init
-      syncAdBanners();
-      observeAdBanners();
-      renderTop10();
-      syncCooldownsUI();
-      setInterval(syncCooldownsUI, 1000);
+      try {
+        syncAdBanners();
+        observeAdBanners();
+        renderTop10();
+        syncCooldownsUI();
+        setInterval(syncCooldownsUI, 1000);
 
-      if (hasFirebaseLiveConfig) {
-        ensureAnonymousAuth()
-          .then(() => {
-            renderTop10();
-            return fetchLiveLeaderboard();
-          })
-          .catch(() => {});
-        setInterval(fetchLiveLeaderboard, 5000);
-      }
+        if (hasFirebaseLiveConfig) {
+          ensureAnonymousAuth()
+            .then(() => {
+              renderTop10();
+              return fetchLiveLeaderboard();
+            })
+            .catch(() => {});
+          setInterval(fetchLiveLeaderboard, 5000);
+        }
+      } catch (e) {}
 
       requestAnimationFrame(loop);
     })();
