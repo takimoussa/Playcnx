@@ -48,8 +48,6 @@
       flex-direction: column;
       gap: 10px;
     }
-
-    /* Top & Bottom Ad Banners (hidden by JS until real ads are injected) */
     .ad-banner {
       display: none;
       width: 100%;
@@ -64,8 +62,6 @@
       font-size: 12px;
       padding: 8px;
     }
-
-    /* Centered Wavy Multi-Color CNX Gaming Header with Side Neon Threads */
     .header {
       position: relative;
       display: flex;
@@ -118,7 +114,6 @@
       background: linear-gradient(270deg, transparent, #22d3ee);
       animation: threadRightA 1.6s ease-in-out infinite 0.5s;
     }
-
     @keyframes threadLeftA {
       0%, 100% { transform: translateX(-6px) scaleX(0.75); opacity: 0.45; }
       50% { transform: translateX(4px) scaleX(1.1); opacity: 1; }
@@ -135,7 +130,6 @@
       0%, 100% { transform: translateX(-2px) scaleX(1.05); opacity: 0.95; }
       50% { transform: translateX(8px) scaleX(0.7); opacity: 0.4; }
     }
-
     .cnx-logo {
       display: inline-flex;
       gap: 6px;
@@ -162,13 +156,10 @@
       text-shadow: 0 0 10px #fbbf24, 0 0 24px rgba(251, 191, 36, 0.75);
       animation-delay: 0.3s;
     }
-
     @keyframes cnxWave {
       0%, 100% { transform: translateY(0) skewX(-6deg); }
       50% { transform: translateY(-4px) skewX(6deg); }
     }
-
-    /* Stats HUD */
     .hud-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -187,7 +178,6 @@
     .stat-val.gold { color: var(--gold); }
     .stat-val.danger { color: var(--neon-pink); }
     .stat-val.ok { color: var(--ok); }
-
     .status-strip {
       background: rgba(13, 20, 36, 0.9);
       border: 1px solid rgba(148, 163, 184, 0.2);
@@ -201,8 +191,6 @@
       flex-wrap: wrap;
     }
     .mono { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 700; }
-
-    /* Direct Touch Stage */
     .stage-wrap {
       position: relative;
       width: 100%;
@@ -215,8 +203,8 @@
       touch-action: none;
       cursor: pointer;
     }
+    .stage-wrap.locked { pointer-events: none; }
     canvas { width: 100%; height: 100%; display: block; }
-
     .overlay {
       position: absolute;
       inset: 0;
@@ -277,8 +265,6 @@
       color: var(--text);
       border: 1px solid rgba(148, 163, 184, 0.28);
     }
-
-    /* Live Leaderboard */
     .card {
       background: rgba(13, 20, 36, 0.92);
       border: 1px solid rgba(148, 163, 184, 0.2);
@@ -336,18 +322,17 @@
     .lb-rank { color: var(--gold); font-weight: 900; min-width: 28px; }
     .lb-name { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lb-score { color: var(--neon); font-weight: 900; }
-
-    /* Optional Player Name Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.78);
+      background: rgba(2, 6, 23, 0.82);
       backdrop-filter: blur(5px);
       display: none;
       align-items: center;
       justify-content: center;
       padding: 16px;
       z-index: 60;
+      pointer-events: auto;
     }
     .modal-backdrop.open { display: flex; }
     .modal-box {
@@ -373,10 +358,10 @@
       color: var(--text);
       font-size: 14px;
       outline: none;
+      user-select: text;
     }
     .modal-input:focus { border-color: var(--neon); }
     .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-
     .toast {
       position: fixed;
       bottom: 16px;
@@ -393,16 +378,18 @@
       pointer-events: none;
       transition: opacity 0.2s ease;
       z-index: 80;
+      max-width: 92vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
   <div class="app">
-    <!-- Top Ad Banner (empty until ad code is injected) -->
     <div class="ad-banner" id="topAdBanner"></div>
 
-    <!-- Centered Multi-Color Wavy CNX Header with Side Neon Threads -->
     <header class="header">
       <div class="cnx-threads left" aria-hidden="true">
         <i></i><i></i><i></i>
@@ -417,7 +404,6 @@
       </div>
     </header>
 
-    <!-- HUD -->
     <section class="hud-grid">
       <div class="stat-box">
         <div class="stat-label">Score</div>
@@ -443,7 +429,6 @@
       <div>Reward Ad: <span class="mono" id="adCooldownVal">Ready</span></div>
     </section>
 
-    <!-- Direct Touch Stage -->
     <section class="stage-wrap" id="stage">
       <canvas id="game" width="460" height="496"></canvas>
 
@@ -459,7 +444,6 @@
       </div>
     </section>
 
-    <!-- Live Top 10 Leaderboard -->
     <section class="card">
       <div class="card-head">
         <span>Top 10 Leaderboard</span>
@@ -468,19 +452,17 @@
       <ul class="lb-list" id="lbList"></ul>
     </section>
 
-    <!-- Bottom Ad Banner (empty until ad code is injected) -->
     <div class="ad-banner" id="bottomAdBanner"></div>
   </div>
 
-  <!-- Optional Name Modal after First Complete Loss -->
   <div class="modal-backdrop" id="nameModal">
-    <div class="modal-box">
+    <div class="modal-box" id="nameModalBox">
       <h3>Join the Leaderboard (Optional)</h3>
       <p>Enter a nickname to appear on the live Top 10 leaderboard, or skip to continue as a guest.</p>
       <input class="modal-input" id="modalNameInput" type="text" maxlength="16" placeholder="e.g. CNX_Pro" />
       <div class="modal-actions">
-        <button class="btn btn-neon" id="modalSaveBtn">Save Name</button>
-        <button class="btn btn-ghost" id="modalSkipBtn">Skip</button>
+        <button class="btn btn-neon" id="modalSaveBtn" type="button">Save Name</button>
+        <button class="btn btn-ghost" id="modalSkipBtn" type="button">Skip</button>
       </div>
     </div>
   </div>
@@ -489,15 +471,11 @@
 
   <script>
     (() => {
-      // =========================================================
-      // Firebase Config (Anonymous Auth + Realtime Database)
-      // =========================================================
       const FIREBASE_CONFIG = {
         apiKey: 'AIzaSyAx1lAeAft800-9kRZhMhSzyEJ3lcgKE3M',
         databaseURL: 'https://playcnx-c142a-default-rtdb.europe-west1.firebasedatabase.app'
       };
 
-      // Cooldown & Rules Constants
       const MAX_PLAYS_PACK = 3;
       const PLAY_COOLDOWN_MS = 15 * 60 * 1000;
       const AD_COOLDOWN_MS = 30 * 60 * 1000;
@@ -515,7 +493,6 @@
         fbAuthSession: 'cnx_fb_auth_v1'
       };
 
-      // DOM Elements
       const canvas = document.getElementById('game');
       const ctx = canvas.getContext('2d');
       const stage = document.getElementById('stage');
@@ -537,9 +514,13 @@
       const toastEl = document.getElementById('toast');
 
       const nameModal = document.getElementById('nameModal');
+      const nameModalBox = document.getElementById('nameModalBox');
       const modalNameInput = document.getElementById('modalNameInput');
       const modalSaveBtn = document.getElementById('modalSaveBtn');
       const modalSkipBtn = document.getElementById('modalSkipBtn');
+
+      let modalOpenedAt = 0;
+      let modalTimer = null;
 
       function syncAdBanners() {
         ['topAdBanner', 'bottomAdBanner'].forEach((id) => {
@@ -565,7 +546,7 @@
         toastEl.textContent = msg;
         toastEl.classList.add('show');
         clearTimeout(showToast._t);
-        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2300);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 3200);
       }
 
       let audioCtx = null;
@@ -651,7 +632,12 @@
             body: JSON.stringify({ returnSecureToken: true })
           }
         );
-        if (!signUpRes.ok) throw new Error('Anonymous auth failed');
+        if (!signUpRes.ok) {
+          const errBody = await signUpRes.text();
+          console.error('Auth failed:', signUpRes.status, errBody);
+          showToast(`Auth error ${signUpRes.status}`);
+          throw new Error('Anonymous auth failed');
+        }
 
         const authData = await signUpRes.json();
         fbSession = {
@@ -783,12 +769,18 @@
             url = `${dbBaseUrl()}/leaderboard.json?orderBy=${query}&limitToLast=10&auth=${encodeURIComponent(session.idToken)}`;
             res = await fetch(url);
           }
-          if (!res.ok) return;
+          if (!res.ok) {
+            const errText = await res.text();
+            console.error('LB GET failed:', res.status, errText);
+            return;
+          }
 
           const data = await res.json();
           liveScoresMap = (data && typeof data === 'object') ? data : {};
           renderTop10();
-        } catch (e) {}
+        } catch (e) {
+          console.error('LB GET error:', e);
+        }
       }
 
       async function publishScoreLive(score) {
@@ -832,12 +824,21 @@
             body: JSON.stringify(payload)
           });
 
-          if (putRes.ok) {
-            local[uid] = payload;
-            localStorage.setItem(KEYS.localLb, JSON.stringify(local));
-            await fetchLiveLeaderboard();
+          if (!putRes.ok) {
+            const errText = await putRes.text();
+            console.error('LB PUT failed:', putRes.status, errText);
+            showToast(`Save failed (${putRes.status})`);
+            return;
           }
-        } catch (e) {}
+
+          local[uid] = payload;
+          localStorage.setItem(KEYS.localLb, JSON.stringify(local));
+          await fetchLiveLeaderboard();
+          showToast('Score saved');
+        } catch (e) {
+          console.error('LB PUT error:', e);
+          showToast('Save error');
+        }
       }
 
       function escapeHtml(str) {
@@ -850,9 +851,29 @@
         if (localStorage.getItem(KEYS.firstLossPrompted) === '1') return;
         localStorage.setItem(KEYS.firstLossPrompted, '1');
         modalNameInput.value = playerName === 'CNX Player' ? '' : playerName;
+        stage.classList.add('locked');
         nameModal.classList.add('open');
+        modalOpenedAt = Date.now();
+        setTimeout(() => {
+          try { modalNameInput.focus({ preventScroll: true }); } catch (e) {}
+        }, 120);
       }
-      modalSaveBtn.addEventListener('click', () => {
+
+      function closeNameModal() {
+        clearTimeout(modalTimer);
+        nameModal.classList.remove('open');
+        stage.classList.remove('locked');
+      }
+
+      nameModalBox.addEventListener('pointerdown', (e) => e.stopPropagation());
+      nameModalBox.addEventListener('click', (e) => e.stopPropagation());
+      nameModal.addEventListener('pointerdown', (e) => {
+        if (Date.now() - modalOpenedAt < 600) return;
+        if (e.target === nameModal) closeNameModal();
+      });
+
+      modalSaveBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
         const clean = modalNameInput.value.trim().slice(0, 16);
         if (clean) {
           playerName = clean;
@@ -860,9 +881,13 @@
           publishScoreLive(Math.max(game.lastScore, Number(getLocalLeaderboard()[playerId]?.score || 0)));
           showToast('Name saved to leaderboard');
         }
-        nameModal.classList.remove('open');
+        closeNameModal();
       });
-      modalSkipBtn.addEventListener('click', () => nameModal.classList.remove('open'));
+
+      modalSkipBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeNameModal();
+      });
 
       const game = {
         running: false,
@@ -889,6 +914,7 @@
       }
 
       function startGame() {
+        if (nameModal.classList.contains('open')) return;
         const playsLeft = getPlaysLeft();
         if (playsLeft <= 0) {
           syncCooldownsUI();
@@ -940,7 +966,8 @@
         syncCooldownsUI();
         beep(170, 0.28, 'sawtooth', 0.08);
 
-        openNameModalIfFirstLoss();
+        clearTimeout(modalTimer);
+        modalTimer = setTimeout(openNameModalIfFirstLoss, 350);
       }
 
       function normalizeAngle(a) {
@@ -963,7 +990,7 @@
       }
 
       function handleDirectHit() {
-        if (!game.running) return;
+        if (!game.running || nameModal.classList.contains('open')) return;
         const a = normalizeAngle(game.angle);
         const start = normalizeAngle(game.targetStart);
         const end = start + game.targetSize;
@@ -1014,11 +1041,13 @@
       }
 
       stage.addEventListener('pointerdown', (e) => {
-        if (!game.running) return;
+        if (!game.running || nameModal.classList.contains('open')) return;
         e.preventDefault();
         handleDirectHit();
       });
+
       window.addEventListener('keydown', (e) => {
+        if (nameModal.classList.contains('open')) return;
         if (e.code === 'Space' && game.running) {
           e.preventDefault();
           handleDirectHit();
