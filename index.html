@@ -940,13 +940,22 @@
 
         const cleanName = resolveDisplayName(playerName, playerId);
         const local = getLocalLeaderboard();
-        const prevLocal = Number(local[playerId]?.score || 0);
-        const bestLocal = Math.max(prevLocal, safeScore);
+        const bestLocal = Math.max(Number(local[playerId]?.score || 0), safeScore);
         local[playerId] = { name: cleanName, score: bestLocal, updatedAt: Date.now() };
         localStorage.setItem(KEYS.localLb, JSON.stringify(local));
         renderTop10();
 
         if (!hasFirebaseLiveConfig) return;
+
+        const parseReason = async (res) => {
+          const raw = await res.text();
+          try {
+            const json = JSON.parse(raw);
+            return json?.error || raw || `HTTP ${res.status}`;
+          } catch {
+            return raw || `HTTP ${res.status}`;
+          }
+        };
 
         try {
           let session = await ensureAnonymousAuth();
@@ -954,33 +963,25 @@
           playerId = uid;
           localStorage.setItem(KEYS.playerId, uid);
 
-          const recordUrl = (id, token) =>
-            `${dbBaseUrl()}/leaderboard/${encodeURIComponent(id)}.json?auth=${encodeURIComponent(token)}`;
+          const urlFor = (token) =>
+            `${dbBaseUrl()}/leaderboard/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(token)}`;
 
-          const readRemoteBest = async (id, token) => {
-            const r = await fetch(recordUrl(id, token));
-            if (!r.ok) return { status: r.status, score: 0 };
-            const j = await r.json();
-            return { status: r.status, score: Number(j?.score || 0) };
-          };
-
-          let current = await readRemoteBest(uid, session.idToken);
-          if (current.status === 401) {
+          let currentRes = await fetch(urlFor(session.idToken));
+          if (currentRes.status === 401) {
             session = await ensureAnonymousAuth(true);
             uid = session.uid;
             playerId = uid;
-            localStorage.setItem(KEYS.playerId, uid);
-            current = await readRemoteBest(uid, session.idToken);
+            currentRes = await fetch(urlFor(session.idToken));
           }
 
-          const finalScore = Math.max(bestLocal, current.score);
+          const remoteScore = currentRes.ok ? Number((await currentRes.json())?.score || 0) : 0;
           const payload = {
             name: resolveDisplayName(playerName, uid),
-            score: finalScore,
+            score: Math.max(bestLocal, remoteScore),
             updatedAt: Date.now()
           };
 
-          let putRes = await fetch(recordUrl(uid, session.idToken), {
+          let putRes = await fetch(urlFor(session.idToken), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -990,9 +991,8 @@
             session = await ensureAnonymousAuth(true);
             uid = session.uid;
             playerId = uid;
-            localStorage.setItem(KEYS.playerId, uid);
             payload.name = resolveDisplayName(playerName, uid);
-            putRes = await fetch(recordUrl(uid, session.idToken), {
+            putRes = await fetch(urlFor(session.idToken), {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)
@@ -1000,9 +1000,8 @@
           }
 
           if (!putRes.ok) {
-            const errText = await putRes.text();
-            console.error('LB PUT failed:', putRes.status, errText);
-            showToast(`Save failed (${putRes.status})`);
+            const reason = await parseReason(putRes);
+            showToast(`Save failed (${putRes.status}): ${reason}`);
             return;
           }
 
@@ -1010,9 +1009,8 @@
           localStorage.setItem(KEYS.localLb, JSON.stringify(local));
           await fetchLiveLeaderboard();
           showToast('Score saved');
-        } catch (e) {
-          console.error('LB PUT error:', e);
-          showToast('Save error');
+        } catch (err) {
+          showToast(`Save error: ${err?.message || 'network'}`);
         }
       }
 
