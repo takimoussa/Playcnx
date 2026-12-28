@@ -178,19 +178,6 @@
     .stat-val.gold { color: var(--gold); }
     .stat-val.danger { color: var(--neon-pink); }
     .stat-val.ok { color: var(--ok); }
-    .status-strip {
-      background: rgba(13, 20, 36, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 14px;
-      padding: 9px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12px;
-      flex-wrap: wrap;
-    }
-    .mono { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 700; }
     .stage-wrap {
       position: relative;
       width: 100%;
@@ -256,14 +243,19 @@
       color: #04101c;
       box-shadow: 0 0 20px rgba(34, 211, 238, 0.35);
     }
-    .btn-gold {
-      background: linear-gradient(135deg, #fbbf24, #f59e0b);
-      color: #111827;
-    }
     .btn-ghost {
       background: rgba(15, 23, 42, 0.95);
       color: var(--text);
       border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .rec-btn {
+      width: 100%;
+    }
+    .rec-btn.recording {
+      border-color: var(--neon-pink);
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.14);
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.25);
     }
     .card {
       background: rgba(13, 20, 36, 0.92);
@@ -494,12 +486,6 @@
       </div>
     </section>
 
-    <section class="status-strip">
-      <div>Plays Left: <strong class="mono" id="playsLeftVal">3</strong></div>
-      <div>Cooldown: <span class="mono" id="playCooldownVal">Ready</span></div>
-      <div>Reward Ad: <span class="mono" id="adCooldownVal">Ready</span></div>
-    </section>
-
     <section class="stage-wrap" id="stage">
       <canvas id="game" width="460" height="496"></canvas>
 
@@ -508,12 +494,12 @@
         <p id="overlayDesc">Tap directly on the ring when the dot enters the glowing zone. 3 consecutive misses = Game Over.</p>
         <div class="btn-stack">
           <button class="btn btn-neon" id="startBtn">Play Now</button>
-          <button class="btn btn-gold" id="doubleAdBtn" style="display:none;">📺 Watch Ad for 2x Score</button>
-          <button class="btn btn-gold" id="refillAdBtn" style="display:none;">📺 Watch Ad for +3 Plays</button>
           <button class="btn btn-ghost" id="shareBtn" style="display:none;">Share Score</button>
         </div>
       </div>
     </section>
+
+    <button class="btn btn-ghost rec-btn" id="recBtn" type="button">Record Gameplay (WebM)</button>
 
     <section class="card">
       <div class="card-head">
@@ -567,16 +553,10 @@
       };
 
       const LAUNCH_YEAR = 2026;
-      const MAX_PLAYS_PACK = 3;
-      const PLAY_COOLDOWN_MS = 15 * 60 * 1000;
-      const AD_COOLDOWN_MS = 30 * 60 * 1000;
       const MAX_CONSECUTIVE_MISSES = 3;
       const MAX_LEADERBOARD_SCORE = 1000000;
 
       const KEYS = {
-        playsLeft: 'cnx_plays_left_v2',
-        playUnlockAt: 'cnx_play_unlock_at_v2',
-        adUnlockAt: 'cnx_ad_unlock_at_v2',
         playerName: 'cnx_player_name_v2',
         firstLossPrompted: 'cnx_first_loss_prompted_v2',
         localLb: 'cnx_local_lb_v2',
@@ -591,16 +571,12 @@
       const overlayTitle = document.getElementById('overlayTitle');
       const overlayDesc = document.getElementById('overlayDesc');
       const startBtn = document.getElementById('startBtn');
-      const doubleAdBtn = document.getElementById('doubleAdBtn');
-      const refillAdBtn = document.getElementById('refillAdBtn');
       const shareBtn = document.getElementById('shareBtn');
+      const recBtn = document.getElementById('recBtn');
       const scoreVal = document.getElementById('scoreVal');
       const comboVal = document.getElementById('comboVal');
       const missesVal = document.getElementById('missesVal');
       const levelVal = document.getElementById('levelVal');
-      const playsLeftVal = document.getElementById('playsLeftVal');
-      const playCooldownVal = document.getElementById('playCooldownVal');
-      const adCooldownVal = document.getElementById('adCooldownVal');
       const lbList = document.getElementById('lbList');
       const toastEl = document.getElementById('toast');
       const copyrightText = document.getElementById('copyrightText');
@@ -632,8 +608,8 @@
       const TERMS_HTML = `
         <h4>1. Acceptance of Terms</h4>
         <p>By accessing or playing CNX on playcnx.xyz, you agree to play fairly and follow these terms.</p>
-        <h4>2. Gameplay &amp; Cooldowns</h4>
-        <p>Play packs, cooldown timers, and optional rewarded ads are subject to rate limits and fair-use rules.</p>
+        <h4>2. Gameplay</h4>
+        <p>Play sessions are unlimited and subject to fair-use rules.</p>
         <h4>3. Leaderboard Conduct</h4>
         <p>Nicknames must be up to 16 characters and free of abusive or impersonating content. Scores outside valid limits may be ignored.</p>
         <h4>4. Availability</h4>
@@ -646,7 +622,7 @@
         <h4>2. Stored Data</h4>
         <p>Only your chosen nickname (or fallback #XXXX ID), best score, and update timestamp are published to the leaderboard.</p>
         <h4>3. Local Storage</h4>
-        <p>Play counts, cooldown timers, audio/session preferences, and local fallback scores are stored in your browser localStorage.</p>
+        <p>Session preferences and local fallback scores are stored in your browser localStorage.</p>
         <h4>4. Ads &amp; External Services</h4>
         <p>Third-party hosting, DNS, and advertising providers may process standard technical request metadata under their own policies.</p>
       `;
@@ -826,77 +802,6 @@
         localStorage.setItem(KEYS.fbAuthSession, JSON.stringify(fbSession));
         playerId = fbSession.uid;
         return fbSession;
-      }
-
-      function getPlaysLeft() {
-        const raw = localStorage.getItem(KEYS.playsLeft);
-        if (raw === null) {
-          localStorage.setItem(KEYS.playsLeft, String(MAX_PLAYS_PACK));
-          return MAX_PLAYS_PACK;
-        }
-        return Math.max(0, Number(raw) || 0);
-      }
-      function setPlaysLeft(n) {
-        localStorage.setItem(KEYS.playsLeft, String(Math.max(0, n)));
-      }
-      function getPlayUnlockAt() { return Number(localStorage.getItem(KEYS.playUnlockAt) || 0); }
-      function getAdUnlockAt() { return Number(localStorage.getItem(KEYS.adUnlockAt) || 0); }
-
-      function formatRemaining(ms) {
-        const totalSec = Math.max(0, Math.ceil(ms / 1000));
-        const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
-        const s = String(totalSec % 60).padStart(2, '0');
-        return `${m}:${s}`;
-      }
-
-      function syncCooldownsUI() {
-        const now = Date.now();
-        let playsLeft = getPlaysLeft();
-        const playUnlock = getPlayUnlockAt();
-
-        if (playsLeft <= 0 && playUnlock > 0 && now >= playUnlock) {
-          playsLeft = MAX_PLAYS_PACK;
-          setPlaysLeft(playsLeft);
-          localStorage.removeItem(KEYS.playUnlockAt);
-        }
-
-        const remPlay = Math.max(0, playUnlock - now);
-        const remAd = Math.max(0, getAdUnlockAt() - now);
-
-        playsLeftVal.textContent = String(playsLeft);
-        playCooldownVal.textContent = remPlay > 0 ? formatRemaining(remPlay) : 'Ready';
-        adCooldownVal.textContent = remAd > 0 ? formatRemaining(remAd) : 'Ready';
-
-        const canPlay = playsLeft > 0;
-        startBtn.disabled = !canPlay;
-        startBtn.textContent = canPlay ? 'Play Now' : `Wait ${formatRemaining(remPlay)}`;
-
-        const adReady = remAd <= 0;
-        refillAdBtn.style.display = canPlay ? 'none' : 'block';
-        refillAdBtn.disabled = !adReady;
-        refillAdBtn.textContent = adReady
-          ? '📺 Watch Ad for +3 Plays'
-          : `📺 Ad Refill in ${formatRemaining(remAd)}`;
-
-        if (doubleAdBtn.style.display !== 'none') {
-          doubleAdBtn.disabled = !adReady || game.doubled || game.lastScore <= 0;
-          doubleAdBtn.textContent = game.doubled
-            ? '2x Applied!'
-            : (adReady ? '📺 Watch Ad for 2x Score' : `📺 2x Ad in ${formatRemaining(remAd)}`);
-        }
-      }
-
-      function triggerRewardedAd(onReward) {
-        if (Date.now() < getAdUnlockAt()) {
-          showToast('Reward ad is available once every 30 min');
-          return;
-        }
-        showToast('Loading reward ad...');
-        setTimeout(() => {
-          localStorage.setItem(KEYS.adUnlockAt, String(Date.now() + AD_COOLDOWN_MS));
-          onReward();
-          syncCooldownsUI();
-        }, 700);
       }
 
       let liveScoresMap = {};
@@ -1083,7 +988,6 @@
         targetSize: 0.78,
         score: 0,
         lastScore: 0,
-        doubled: false,
         combo: 0,
         hits: 0,
         misses: 0,
@@ -1100,17 +1004,9 @@
 
       function startGame() {
         if (nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
-        const playsLeft = getPlaysLeft();
-        if (playsLeft <= 0) {
-          syncCooldownsUI();
-          showToast('No plays left — wait 15 min or watch an ad');
-          return;
-        }
-        setPlaysLeft(playsLeft - 1);
 
         game.running = true;
         game.score = 0;
-        game.doubled = false;
         game.combo = 0;
         game.hits = 0;
         game.misses = 0;
@@ -1125,10 +1021,8 @@
         missesVal.textContent = `0/${MAX_CONSECUTIVE_MISSES}`;
         levelVal.textContent = '1';
 
-        doubleAdBtn.style.display = 'none';
         shareBtn.style.display = 'none';
         overlay.classList.add('hidden');
-        syncCooldownsUI();
         pickTargetZone();
         beep(540, 0.09, 'triangle', 0.08);
       }
@@ -1137,18 +1031,12 @@
         game.running = false;
         game.lastScore = game.score;
 
-        if (getPlaysLeft() <= 0 && !getPlayUnlockAt()) {
-          localStorage.setItem(KEYS.playUnlockAt, String(Date.now() + PLAY_COOLDOWN_MS));
-        }
-
         publishScoreLive(game.score);
 
         overlayTitle.textContent = 'Game Over';
         overlayDesc.textContent = `Score: ${game.score} CNX • Level ${game.level} (3 consecutive misses).`;
-        doubleAdBtn.style.display = game.score > 0 ? 'block' : 'none';
         shareBtn.style.display = game.score > 0 ? 'block' : 'none';
         overlay.classList.remove('hidden');
-        syncCooldownsUI();
         beep(170, 0.28, 'sawtooth', 0.08);
 
         clearTimeout(modalTimer);
@@ -1245,26 +1133,6 @@
         startGame();
       });
 
-      doubleAdBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        triggerRewardedAd(() => {
-          game.doubled = true;
-          game.lastScore *= 2;
-          publishScoreLive(game.lastScore);
-          overlayDesc.textContent = `Score doubled to ${game.lastScore} CNX!`;
-          showToast('2x Score Applied!');
-        });
-      });
-
-      refillAdBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        triggerRewardedAd(() => {
-          setPlaysLeft(MAX_PLAYS_PACK);
-          localStorage.removeItem(KEYS.playUnlockAt);
-          showToast('+3 Plays Added!');
-        });
-      });
-
       shareBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const text = `I scored ${game.lastScore} CNX (Level ${game.level}) on CNX! Can you beat my score?`;
@@ -1276,6 +1144,72 @@
             showToast('Score copied to share!');
           }
         } catch (err) {}
+      });
+
+      let mediaRecorder = null;
+      let recChunks = [];
+
+      function startCanvasRecording() {
+        if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+          showToast('Browser does not support canvas recording');
+          return;
+        }
+
+        try {
+          const stream = canvas.captureStream(60);
+          try {
+            if (audioCtx && audioCtx.createMediaStreamDestination) {
+              const dest = audioCtx.createMediaStreamDestination();
+              const audioTrack = dest.stream.getAudioTracks()[0];
+              if (audioTrack) stream.addTrack(audioTrack);
+            }
+          } catch (e) {}
+
+          const mimeType = (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('video/webm;codecs=vp9'))
+            ? 'video/webm;codecs=vp9'
+            : 'video/webm';
+
+          recChunks = [];
+          mediaRecorder = new MediaRecorder(stream, { mimeType });
+
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) recChunks.push(e.data);
+          };
+
+          mediaRecorder.onstop = () => {
+            const blob = new Blob(recChunks, { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'cnx-gameplay.webm';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            recBtn.classList.remove('recording');
+            recBtn.textContent = 'Record Gameplay (WebM)';
+            showToast('Video downloaded');
+          };
+
+          mediaRecorder.start();
+          recBtn.classList.add('recording');
+          recBtn.textContent = 'Stop & Save Video';
+          showToast('Recording canvas...');
+        } catch (e) {
+          console.error('Recording error:', e);
+          recBtn.classList.remove('recording');
+          recBtn.textContent = 'Record Gameplay (WebM)';
+          showToast('Could not start recording');
+        }
+      }
+
+      recBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          mediaRecorder.stop();
+        } else {
+          startCanvasRecording();
+        }
       });
 
       let last = performance.now();
@@ -1349,8 +1283,6 @@
         syncAdBanners();
         observeAdBanners();
         renderTop10();
-        syncCooldownsUI();
-        setInterval(syncCooldownsUI, 1000);
 
         if (hasFirebaseLiveConfig) {
           ensureAnonymousAuth()
