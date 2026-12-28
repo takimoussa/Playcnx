@@ -555,6 +555,8 @@
       const LAUNCH_YEAR = 2026;
       const MAX_CONSECUTIVE_MISSES = 3;
       const MAX_LEADERBOARD_SCORE = 1000000;
+      const BASE_W = 460;
+      const BASE_H = 496;
 
       const KEYS = {
         playerName: 'cnx_player_name_v2',
@@ -598,6 +600,20 @@
 
       let modalOpenedAt = 0;
       let modalTimer = null;
+      let currentDpr = 1;
+
+      function syncCanvasResolution() {
+        const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+        const targetW = Math.round(BASE_W * dpr);
+        const targetH = Math.round(BASE_H * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        currentDpr = dpr;
+      }
+
+      window.addEventListener('resize', syncCanvasResolution);
 
       function initFooterYear() {
         const currentYear = new Date().getFullYear();
@@ -682,19 +698,38 @@
       }
 
       let audioCtx = null;
+      let audioDest = null;
+
+      function ensureAudioGraph() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (!audioDest && typeof audioCtx.createMediaStreamDestination === 'function') {
+          audioDest = audioCtx.createMediaStreamDestination();
+        }
+        return audioCtx;
+      }
+
       function beep(freq, dur = 0.08, type = 'sine', vol = 0.08) {
         try {
-          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
+          const ctxAudio = ensureAudioGraph();
+          if (!ctxAudio) return;
+          const osc = ctxAudio.createOscillator();
+          const gain = ctxAudio.createGain();
           osc.type = type;
-          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+          osc.frequency.setValueAtTime(freq, ctxAudio.currentTime);
+          gain.gain.setValueAtTime(vol, ctxAudio.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctxAudio.currentTime + dur);
           osc.connect(gain);
-          gain.connect(audioCtx.destination);
+          gain.connect(ctxAudio.destination);
+          if (audioDest) gain.connect(audioDest);
           osc.start();
-          osc.stop(audioCtx.currentTime + dur);
+          osc.stop(ctxAudio.currentTime + dur);
         } catch (e) {}
       }
 
@@ -1008,6 +1043,7 @@
 
       function startGame() {
         if (nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
+        ensureAudioGraph();
 
         game.running = true;
         game.score = 0;
@@ -1087,8 +1123,8 @@
         if (!game.running || nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
         const inside = isAngleInsideTarget();
 
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
+        const cx = BASE_W / 2;
+        const cy = BASE_H / 2;
         const px = cx + Math.cos(game.angle) * RING_RADIUS;
         const py = cy + Math.sin(game.angle) * RING_RADIUS;
 
@@ -1189,7 +1225,16 @@
         cleanupRecorder();
 
         try {
-          activeStream = canvas.captureStream(30);
+          syncCanvasResolution();
+          ensureAudioGraph();
+
+          const canvasStream = canvas.captureStream(30);
+          const tracks = [...canvasStream.getVideoTracks()];
+          if (audioDest && audioDest.stream) {
+            tracks.push(...audioDest.stream.getAudioTracks());
+          }
+          activeStream = new MediaStream(tracks);
+
           const candidates = [
             'video/mp4;codecs=avc1',
             'video/mp4',
@@ -1200,9 +1245,16 @@
             ? (candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '')
             : '';
 
-          mediaRecorder = chosenMime
-            ? new MediaRecorder(activeStream, { mimeType: chosenMime })
-            : new MediaRecorder(activeStream);
+          const recorderOptions = { videoBitsPerSecond: 6000000 };
+          if (chosenMime) recorderOptions.mimeType = chosenMime;
+
+          try {
+            mediaRecorder = new MediaRecorder(activeStream, recorderOptions);
+          } catch (e) {
+            mediaRecorder = chosenMime
+              ? new MediaRecorder(activeStream, { mimeType: chosenMime })
+              : new MediaRecorder(activeStream);
+          }
 
           recMime = mediaRecorder.mimeType || chosenMime || 'video/webm';
           recExt = recMime.includes('mp4') ? 'mp4' : 'webm';
@@ -1289,12 +1341,14 @@
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
 
-        const w = canvas.width;
-        const h = canvas.height;
-        const cx = w / 2;
-        const cy = h / 2;
+        syncCanvasResolution();
 
-        ctx.clearRect(0, 0, w, h);
+        const cx = BASE_W / 2;
+        const cy = BASE_H / 2;
+
+        ctx.save();
+        ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+        ctx.clearRect(0, 0, BASE_W, BASE_H);
 
         if (game.running) {
           game.angle += game.speed * game.dir * dt;
@@ -1345,11 +1399,13 @@
           ctx.fill();
         }
         ctx.globalAlpha = 1;
+        ctx.restore();
 
         requestAnimationFrame(loop);
       }
 
       try {
+        syncCanvasResolution();
         initFooterYear();
         syncAdBanners();
         observeAdBanners();
