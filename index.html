@@ -499,7 +499,7 @@
       </div>
     </section>
 
-    <button class="btn btn-ghost rec-btn" id="recBtn" type="button">Record Gameplay (WebM)</button>
+    <button class="btn btn-ghost rec-btn" id="recBtn" type="button">Record Gameplay</button>
 
     <section class="card">
       <div class="card-head">
@@ -1156,49 +1156,58 @@
         }
 
         try {
-          const stream = canvas.captureStream(60);
-          try {
-            if (audioCtx && audioCtx.createMediaStreamDestination) {
-              const dest = audioCtx.createMediaStreamDestination();
-              const audioTrack = dest.stream.getAudioTracks()[0];
-              if (audioTrack) stream.addTrack(audioTrack);
-            }
-          } catch (e) {}
-
-          const mimeType = (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('video/webm;codecs=vp9'))
-            ? 'video/webm;codecs=vp9'
-            : 'video/webm';
+          const stream = canvas.captureStream(30);
+          const candidates = [
+            'video/mp4;codecs=avc1',
+            'video/mp4',
+            'video/webm;codecs=vp8',
+            'video/webm'
+          ];
+          const mimeType = (typeof MediaRecorder.isTypeSupported === 'function')
+            ? (candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '')
+            : '';
 
           recChunks = [];
-          mediaRecorder = new MediaRecorder(stream, { mimeType });
+          mediaRecorder = mimeType
+            ? new MediaRecorder(stream, { mimeType })
+            : new MediaRecorder(stream);
+
+          const activeType = mediaRecorder.mimeType || mimeType || 'video/webm';
+          const ext = activeType.includes('mp4') ? 'mp4' : 'webm';
 
           mediaRecorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) recChunks.push(e.data);
           };
 
           mediaRecorder.onstop = () => {
-            const blob = new Blob(recChunks, { type: mimeType });
+            if (!recChunks.length) {
+              recBtn.classList.remove('recording');
+              recBtn.textContent = 'Record Gameplay';
+              showToast('Empty recording');
+              return;
+            }
+            const blob = new Blob(recChunks, { type: activeType });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'cnx-gameplay.webm';
+            a.download = `cnx-gameplay.${ext}`;
             document.body.appendChild(a);
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 4000);
             recBtn.classList.remove('recording');
-            recBtn.textContent = 'Record Gameplay (WebM)';
-            showToast('Video downloaded');
+            recBtn.textContent = 'Record Gameplay';
+            showToast(`Saved .${ext}`);
           };
 
-          mediaRecorder.start();
+          mediaRecorder.start(250);
           recBtn.classList.add('recording');
           recBtn.textContent = 'Stop & Save Video';
-          showToast('Recording canvas...');
+          showToast('Recording...');
         } catch (e) {
           console.error('Recording error:', e);
           recBtn.classList.remove('recording');
-          recBtn.textContent = 'Record Gameplay (WebM)';
+          recBtn.textContent = 'Record Gameplay';
           showToast('Could not start recording');
         }
       }
