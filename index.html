@@ -979,6 +979,10 @@
         closeNameModal();
       });
 
+      const RING_RADIUS = 152;
+      const RING_WIDTH = 24;
+      const DOT_RADIUS = 15;
+
       const game = {
         running: false,
         angle: -Math.PI / 2,
@@ -998,7 +1002,7 @@
       };
 
       function pickTargetZone() {
-        game.targetSize = Math.max(0.26, 0.82 - (game.level - 1) * 0.055);
+        game.targetSize = Math.max(0.28, 0.82 - (game.level - 1) * 0.055);
         game.targetStart = Math.random() * Math.PI * 2;
       }
 
@@ -1048,6 +1052,23 @@
         return ((a % tau) + tau) % tau;
       }
 
+      function isAngleInsideTarget() {
+        const tau = Math.PI * 2;
+        const a = normalizeAngle(game.angle);
+        const start = normalizeAngle(game.targetStart);
+        const capMargin = Math.asin(Math.min(0.95, (RING_WIDTH * 0.5) / RING_RADIUS));
+        const dotMargin = Math.asin(Math.min(0.95, (DOT_RADIUS * 0.45) / RING_RADIUS));
+        const pad = Math.min(0.18, capMargin + dotMargin * 0.5);
+
+        const segStart = start - pad;
+        const segEnd = start + game.targetSize + pad;
+
+        return [-tau, 0, tau].some((shift) => {
+          const candidate = a + shift;
+          return candidate >= segStart && candidate <= segEnd;
+        });
+      }
+
       function burst(x, y, color) {
         for (let i = 0; i < 14; i++) {
           const ang = Math.random() * Math.PI * 2;
@@ -1064,16 +1085,12 @@
 
       function handleDirectHit() {
         if (!game.running || nameModal.classList.contains('open') || legalModal.classList.contains('open')) return;
-        const a = normalizeAngle(game.angle);
-        const start = normalizeAngle(game.targetStart);
-        const end = start + game.targetSize;
-        const inside = (a >= start && a <= end) || (a + Math.PI * 2 >= start && a + Math.PI * 2 <= end);
+        const inside = isAngleInsideTarget();
 
         const cx = canvas.width / 2;
         const cy = canvas.height / 2;
-        const r = 152;
-        const px = cx + Math.cos(game.angle) * r;
-        const py = cy + Math.sin(game.angle) * r;
+        const px = cx + Math.cos(game.angle) * RING_RADIUS;
+        const py = cy + Math.sin(game.angle) * RING_RADIUS;
 
         if (inside) {
           game.misses = 0;
@@ -1147,7 +1164,21 @@
       });
 
       let mediaRecorder = null;
+      let activeStream = null;
       let recChunks = [];
+      let recExt = 'webm';
+      let recMime = 'video/webm';
+
+      function cleanupRecorder() {
+        if (activeStream) {
+          activeStream.getTracks().forEach((t) => {
+            try { t.stop(); } catch (e) {}
+          });
+          activeStream = null;
+        }
+        mediaRecorder = null;
+        recChunks = [];
+      }
 
       function startCanvasRecording() {
         if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
@@ -1155,38 +1186,52 @@
           return;
         }
 
+        cleanupRecorder();
+
         try {
-          const stream = canvas.captureStream(30);
+          activeStream = canvas.captureStream(30);
           const candidates = [
             'video/mp4;codecs=avc1',
             'video/mp4',
             'video/webm;codecs=vp8',
             'video/webm'
           ];
-          const mimeType = (typeof MediaRecorder.isTypeSupported === 'function')
+          const chosenMime = (typeof MediaRecorder.isTypeSupported === 'function')
             ? (candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '')
             : '';
 
-          recChunks = [];
-          mediaRecorder = mimeType
-            ? new MediaRecorder(stream, { mimeType })
-            : new MediaRecorder(stream);
+          mediaRecorder = chosenMime
+            ? new MediaRecorder(activeStream, { mimeType: chosenMime })
+            : new MediaRecorder(activeStream);
 
-          const activeType = mediaRecorder.mimeType || mimeType || 'video/webm';
-          const ext = activeType.includes('mp4') ? 'mp4' : 'webm';
+          recMime = mediaRecorder.mimeType || chosenMime || 'video/webm';
+          recExt = recMime.includes('mp4') ? 'mp4' : 'webm';
+          recChunks = [];
 
           mediaRecorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) recChunks.push(e.data);
           };
 
+          mediaRecorder.onerror = () => {
+            cleanupRecorder();
+            recBtn.classList.remove('recording');
+            recBtn.textContent = 'Record Gameplay';
+            showToast('Recording error');
+          };
+
           mediaRecorder.onstop = () => {
-            if (!recChunks.length) {
-              recBtn.classList.remove('recording');
-              recBtn.textContent = 'Record Gameplay';
+            const chunks = recChunks.slice();
+            const mime = recMime;
+            const ext = recExt;
+            cleanupRecorder();
+            recBtn.classList.remove('recording');
+            recBtn.textContent = 'Record Gameplay';
+
+            if (!chunks.length) {
               showToast('Empty recording');
               return;
             }
-            const blob = new Blob(recChunks, { type: activeType });
+            const blob = new Blob(chunks, { type: mime });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -1195,8 +1240,6 @@
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 4000);
-            recBtn.classList.remove('recording');
-            recBtn.textContent = 'Record Gameplay';
             showToast(`Saved .${ext}`);
           };
 
@@ -1206,16 +1249,36 @@
           showToast('Recording...');
         } catch (e) {
           console.error('Recording error:', e);
+          cleanupRecorder();
           recBtn.classList.remove('recording');
           recBtn.textContent = 'Record Gameplay';
           showToast('Could not start recording');
         }
       }
 
+      function stopCanvasRecording() {
+        if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+          cleanupRecorder();
+          recBtn.classList.remove('recording');
+          recBtn.textContent = 'Record Gameplay';
+          return;
+        }
+        try {
+          if (typeof mediaRecorder.requestData === 'function' && mediaRecorder.state === 'recording') {
+            mediaRecorder.requestData();
+          }
+          mediaRecorder.stop();
+        } catch (e) {
+          cleanupRecorder();
+          recBtn.classList.remove('recording');
+          recBtn.textContent = 'Record Gameplay';
+        }
+      }
+
       recBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (mediaRecorder && mediaRecorder.state === 'recording') {
-          mediaRecorder.stop();
+          stopCanvasRecording();
         } else {
           startCanvasRecording();
         }
@@ -1230,7 +1293,6 @@
         const h = canvas.height;
         const cx = w / 2;
         const cy = h / 2;
-        const r = 152;
 
         ctx.clearRect(0, 0, w, h);
 
@@ -1240,22 +1302,22 @@
         if (game.flash > 0) game.flash = Math.max(0, game.flash - dt);
 
         ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.arc(cx, cy, RING_RADIUS, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-        ctx.lineWidth = 24;
+        ctx.lineWidth = RING_WIDTH;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(cx, cy, r, game.targetStart, game.targetStart + game.targetSize);
+        ctx.arc(cx, cy, RING_RADIUS, game.targetStart, game.targetStart + game.targetSize);
         ctx.strokeStyle = game.flash > 0 ? game.flashColor : '#22d3ee';
-        ctx.lineWidth = 24;
+        ctx.lineWidth = RING_WIDTH;
         ctx.lineCap = 'round';
         ctx.stroke();
 
-        const px = cx + Math.cos(game.angle) * r;
-        const py = cy + Math.sin(game.angle) * r;
+        const px = cx + Math.cos(game.angle) * RING_RADIUS;
+        const py = cy + Math.sin(game.angle) * RING_RADIUS;
         ctx.beginPath();
-        ctx.arc(px, py, 15, 0, Math.PI * 2);
+        ctx.arc(px, py, DOT_RADIUS, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.lineWidth = 4;
